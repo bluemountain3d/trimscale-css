@@ -1,5 +1,6 @@
 // @use "abstracts/variables/colors" as colors;
 @use "./fn_number-utils" as *;
+@use "./fn_color-token-utils" as token-utils;
 
 @use "sass:map";
 @use "sass:color";
@@ -47,6 +48,10 @@ $_color-decimals: 3;
 /// chroma, and lightness channels via color.change(), without mutating the
 /// original entry in $tokens.
 ///
+/// $opacity is absolute and replaces the token's own `opacity`. Left out, the
+/// token's `opacity` carries over, and a token without one keeps the alpha its
+/// colors are written with.
+///
 /// $chroma-multiplier and $lightness-multiplier each accept either a single
 /// multiplier (applied to both light and dark) or a `(light:, dark:)` map for
 /// per-mode multipliers — useful since the light/dark base values aren't
@@ -59,19 +64,22 @@ $_color-decimals: 3;
 /// @access public
 /// @param {String} $token - Token name to look up (e.g. "panel-scroll-thumb")
 /// @param {Map} $tokens - Source map to look up $token in
-/// @param {Number | null} $opacity [null] - Optional opacity (0-1) applied to all
-///   oklch/hex variants. Token is returned unchanged if null.
+/// @param {Number | Map | null} $opacity [null] - Absolute opacity (0-1), either a
+///   single number applied to both modes or `(light: Number, dark: Number)`.
 /// @param {Number | Map | null} $lightness-multiplier [null] - Multiplier, either a single
 ///   number applied to both modes or `(light: Number, dark: Number)`.
 /// @param {Number | Map | null} $chroma-multiplier [null] - Multiplier, either a single
 ///   number applied to both modes or `(light: Number, dark: Number)`.
-/// @return {Map} Shape: (light: (oklch:, hex:), dark: (oklch:, hex:))
+/// @return {Map} Shape: (light: (oklch:, hex:), dark: (oklch:, hex:)). The
+///   opacity is part of the colors, except with no adjustments at all: the
+///   token is then returned as it is, `opacity` key included.
 /// @throws Error if $token doesn't exist in $tokens
 ///
 /// @example scss
 ///   $color-semantic-aliases: (
 ///     "scroll-thumb": get-color-token("panel-scroll-thumb"),
 ///     "scrim": get-color-token("bg-canvas", $opacity: 0.5, $chroma-multiplier: 1.05),
+///     "shadow-strong": get-color-token("shadow", $opacity: (light: 0.2, dark: 0.6)),
 ///     "muted-text": get-color-token("ink", $chroma-multiplier: (light: 0.8, dark: 1.2)),
 ///   );
 /// ===========================================================================
@@ -130,21 +138,30 @@ $_color-decimals: 3;
   $dark-l: if(sass($lightness-multiplier): math.clamp(0%, color.channel($dark-oklch, "lightness") * $dark-lightness, 100%);
            else: color.channel($dark-oklch, "lightness"));
 
-  // Normalize Opacity
-  $safe-opacity: if(sass($opacity !=null and $opacity > 1): math.div($opacity, 100); else: $opacity);
+  // Opacity, per mode: the argument, else the token's own, else the alpha the
+  // color is written with.
+  $light-alpha: token-utils.opacity-for-mode($opacity, light);
+  $dark-alpha: token-utils.opacity-for-mode($opacity, dark);
+
+  @if $light-alpha == null {
+    $light-alpha: token-utils.opacity-for-mode(map.get($value, opacity), light);
+  }
+  @if $dark-alpha == null {
+    $dark-alpha: token-utils.opacity-for-mode(map.get($value, opacity), dark);
+  }
 
   // Set New Values
   $new-light-oklch: color.change(
     $light-oklch,
     $lightness: round($light-l, $_color-decimals),
     $chroma: round($light-c, $_color-decimals),
-    $alpha: round(if(sass($safe-opacity != null): $safe-opacity; else: color.channel($light-oklch, "alpha")), $_color-decimals)
+    $alpha: round(if(sass($light-alpha != null): $light-alpha; else: color.channel($light-oklch, "alpha")), $_color-decimals)
   );
   $new-dark-oklch: color.change(
     $dark-oklch,
     $lightness: round($dark-l, $_color-decimals),
     $chroma: round($dark-c, $_color-decimals),
-    $alpha: round(if(sass($safe-opacity != null): $safe-opacity; else: color.channel($dark-oklch, "alpha")), $_color-decimals)
+    $alpha: round(if(sass($dark-alpha != null): $dark-alpha; else: color.channel($dark-oklch, "alpha")), $_color-decimals)
   );
 
   @return (

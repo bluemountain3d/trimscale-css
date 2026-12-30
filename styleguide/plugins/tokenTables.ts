@@ -192,12 +192,17 @@ function colorTokens(config: TrimscaleConfig) {
       : `${label} × ${value.light} light, ${value.dark} dark`
   }
 
+  const opacity = (value: SemanticAlias['opacity']) => {
+    if (value === undefined) return []
+    return typeof value === 'number' ? `opacity ${value}` : `opacity ${value.light} light, ${value.dark} dark`
+  }
+
   const derivation = (alias: SemanticAlias) =>
     [
       code(`--${prefix}-${kebab(alias.token)}`),
       multiplier('L', alias.lightnessMultiplier),
       multiplier('C', alias.chromaMultiplier),
-      alias.opacity !== undefined ? `opacity ${alias.opacity}` : [],
+      opacity(alias.opacity),
     ]
       .flat()
       .join(', ')

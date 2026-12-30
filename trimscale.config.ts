@@ -327,7 +327,7 @@ const config: TrimscaleConfig = {
     /**
      * Base color palette. Each token generates a CSS custom property
      * (--{prefix}-{name}) with light/dark oklch/hex values and an optional
-     * shared opacity. Referenced by name in semanticColorAliases.
+     * opacity (single value, or per light/dark). Referenced by name in semanticColorAliases.
      * → docs/full-config-reference.md#colorsetupbasecolortokens
      */
     baseColorTokens: {

@@ -10,6 +10,15 @@ Re-run `generate` after upgrading, as after any version bump: a release can chan
 npx trimscale-css generate
 ```
 
+### New
+
+- **`opacity` can differ between light and dark**, on color tokens and on `semanticColorAliases`: `opacity: { light: 0.1, dark: 0.5 }`. A plain number still means both modes. See [design-tokens.md](design-tokens.md#color-tokens).
+
+### Fixed
+
+- **An alias with a multiplier dropped its token's `opacity`.** A token with `opacity: 0.2` and an alias of it with `lightnessMultiplier: 1.1` came out fully opaque. The alias now keeps the 0.2. If you have that combination, the color turns transparent on upgrade; set `opacity: 1` on the alias to keep it opaque.
+- The warning for a `lightnessMultiplier` that overshoots names the mode it happens in, the highest multiplier that fits, and that a plain number applies to both modes.
+
 ## 1.0.0-beta.6 (2026-11-12)
 
 Re-run `generate` after upgrading, as after any version bump: a release can change which config fields exist, and this is what tells you.

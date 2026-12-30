@@ -6,6 +6,35 @@ All notable changes to this project are documented in this file.
 
 ## [1.0.0-beta.7]
 
+### Added
+
+- `opacity` on `ColorToken` and `SemanticAlias` takes `{ light, dark }` as well
+  as a number, the same form as the two multipliers (shared type
+  `PerMode<T>`). `fn.get-color-token`'s `$opacity` and the `opacity` key read by
+  `mx.generate-color-tokens` accept the matching `(light:, dark:)` map. The two
+  static fallback tiers take the value for `$default-scheme`, the same mode
+  they take the color from.
+
+### Changed
+
+- `warnAboutClampedAliases` names the overshooting mode and the multiplier,
+  gives the highest multiplier that fits, says that a plain number applies to
+  both modes, and for a plain number gives the mirrored multiplier (the same
+  share of the available lightness, toward black).
+
+### Fixed
+
+- `fn.get-color-token` dropped the token's `opacity` as soon as any adjustment
+  was passed: it read alpha from the `oklch()` value only and returned a map
+  without the key. Alpha is now resolved per mode as the argument, else the
+  token's `opacity`, else the color's own alpha.
+
+### Internal
+
+- `abstracts/functions/_fn_color-token-utils.scss` holds the per-mode lookup and
+  the `> 1` normalization that existed in four copies. It is not forwarded from
+  `functions/_index.scss`, so it adds no public API.
+
 ## [1.0.0-beta.6] - 2026-11-12
 
 ### Added

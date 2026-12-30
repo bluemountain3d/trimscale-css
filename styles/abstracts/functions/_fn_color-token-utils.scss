@@ -1,0 +1,27 @@
+@use "sass:map";
+@use "sass:math";
+@use "sass:meta";
+
+/// Helpers shared by `fn.get-color-token` and `mx.generate-color-tokens`.
+/// Not forwarded from `functions/_index.scss`, so nothing here is public API.
+/// The names carry no leading underscore because Sass makes such members
+/// private to their own module, which would shut out the mixin.
+
+/// Resolves an `opacity` entry for one mode, as a 0-1 number.
+///
+/// @access private
+/// @param {Number | Map | null} $opacity - One number for both modes, or
+///   `(light: Number, dark: Number)`. A number above 1 is read as a percentage.
+/// @param {String} $mode - `light` or `dark`.
+/// @return {Number | null} `null` when no opacity is set for the mode, which
+///   means "keep the color's own alpha". Compare against `null` rather than
+///   testing for truthiness, `0` is a real value.
+@function opacity-for-mode($opacity, $mode) {
+  $value: if(sass(meta.type-of($opacity) == map): map.get($opacity, $mode); else: $opacity);
+
+  @if $value != null and $value > 1 {
+    @return math.div($value, 100);
+  }
+
+  @return $value;
+}
