@@ -2,6 +2,8 @@ import type {
   ColorDefinition,
   ColorToken,
   ColorTokensMap,
+  PerMode,
+  SemanticAlias,
   SemanticColorAliases,
   TrimscaleConfig,
 } from '../models/Config.ts'
@@ -16,19 +18,28 @@ import { kebabKeys, raw, type ScssTree, toKebabCase } from './helpers.ts'
 /** Both channels are raw CSS the config author wrote (`oklch(...)`, `#f5f6f8`), so neither is quoted. */
 const colorDefinitionTree = (def: ColorDefinition): ScssTree => ({ oklch: raw(def.oklch), hex: raw(def.hex) })
 
+/**
+ * A number for both modes, or a `(light: ..., dark: ...)` pair. The pair is a
+ * one-line Sass map with UNQUOTED keys, unlike every other map here, so it
+ * goes out raw rather than through the formatter.
+ */
+const perMode = (value: PerMode<number> | undefined): ScssTree | undefined => {
+  if (value === undefined) return undefined
+  return raw(typeof value === 'number' ? `${value}` : `(light: ${value.light}, dark: ${value.dark})`)
+}
+
 /** The `light`/`dark` maps (plus optional `opacity`) for one ColorToken. An absent `opacity` is dropped while formatting, so it needs no branch here. */
 const colorTokenTree = (token: ColorToken): ScssTree => ({
   light: colorDefinitionTree(token.light),
   dark: colorDefinitionTree(token.dark),
-  opacity: token.opacity,
+  opacity: perMode(token.opacity),
 })
 
 const MODES = ['light', 'dark'] as const
 type Mode = (typeof MODES)[number]
-type SemanticAliasMultiplier = number | { light: number; dark: number } | undefined
 
 /** A multiplier is either one number for both modes or a `(light:, dark:)` pair; `undefined` means "leave the channel alone". */
-const multiplierFor = (multiplier: SemanticAliasMultiplier, mode: Mode): number =>
+const multiplierFor = (multiplier: PerMode<number> | undefined, mode: Mode): number =>
   multiplier === undefined ? 1 : typeof multiplier === 'number' ? multiplier : multiplier[mode]
 
 /**
@@ -44,6 +55,66 @@ const parseOklchLightness = (oklch: string): number | null => {
 
   const value = Number(match[1])
   return Number.isNaN(value) ? null : match[2] === '%' ? value / 100 : value
+}
+
+type Overshoot = { mode: Mode; lightness: number; scaled: number }
+
+const percent = (value: number): string => `${(value * 100).toFixed(1)}%`
+
+/**
+ * The multiplier that moves an overshooting mode as far toward black as the
+ * same number moves the other mode toward white, measured as a share of the
+ * lightness each has left to move through.
+ * @returns `null` when there is no such number: the multiplier is already per
+ *   mode, both modes overshoot, or the other mode doesn't move.
+ */
+const mirroredMultiplier = (alias: SemanticAlias, token: ColorToken, overshoots: Overshoot[]): number | null => {
+  const multiplier = alias.lightnessMultiplier
+  const [overshoot] = overshoots
+  if (typeof multiplier !== 'number' || multiplier <= 1 || overshoots.length !== 1 || !overshoot) return null
+
+  const other = parseOklchLightness(token[overshoot.mode === 'light' ? 'dark' : 'light'].oklch)
+  if (!other) return null
+
+  return 1 - (other * multiplier - other) / (1 - other)
+}
+
+/** The part of the lightness warning after the field path: which mode overshot, by how much, and what would fit. */
+const describeOvershoots = (alias: SemanticAlias, token: ColorToken, overshoots: Overshoot[]): string => {
+  const multiplier = alias.lightnessMultiplier
+  const modes = overshoots.map(({ mode }) => mode).join(' and ')
+  const values =
+    typeof multiplier === 'number'
+      ? `${multiplier}`
+      : overshoots.map(({ mode }) => `${mode}: ${multiplierFor(multiplier, mode)}`).join(', ')
+
+  const changes = overshoots.map(({ mode, lightness, scaled }) => {
+    const change = `${percent(lightness)} → ${percent(scaled)} (clamps to ${scaled > 1 ? 'white' : 'black'})`
+    return overshoots.length > 1 ? `${mode} ${change}` : change
+  })
+
+  // Rounded down, since rounding up would name a multiplier that overshoots.
+  const limits = overshoots.map(({ mode, lightness, scaled }) =>
+    scaled > 1
+      ? `The highest ${mode} multiplier that fits is ${(Math.floor(100 / lightness) / 100).toFixed(2)}.`
+      : `The lowest ${mode} multiplier that fits is 0.`,
+  )
+
+  const mirrored = mirroredMultiplier(alias, token, overshoots)
+  const [first] = overshoots
+
+  return [
+    `(${values}) takes "${alias.token}" outside OKLCH's 0-100% lightness in ${modes} mode: ${changes.join(', ')}.`,
+    typeof multiplier === 'number'
+      ? 'A plain number applies to both modes; use { light, dark } to set them separately.'
+      : [],
+    limits,
+    mirrored !== null && first
+      ? `For reference, ${mirrored.toFixed(2)} would move ${first.mode} as far toward black as ${multiplier} moves ${first.mode === 'light' ? 'dark' : 'light'} toward white.`
+      : [],
+  ]
+    .flat()
+    .join(' ')
 }
 
 /**
@@ -85,15 +156,12 @@ export const warnAboutClampedAliases = (cfg: TrimscaleConfig): void => {
       if (lightness === null) return []
 
       const scaled = lightness * multiplierFor(alias.lightnessMultiplier, mode)
-      if (scaled >= 0 && scaled <= 1) return []
-
-      const percent = (value: number) => `${(value * 100).toFixed(1)}%`
-      return [`${mode} ${percent(lightness)} to ${percent(scaled)} (clamps to ${scaled > 1 ? 'white' : 'black'})`]
+      return scaled >= 0 && scaled <= 1 ? [] : [{ mode, lightness, scaled }]
     })
 
     if (overshoots.length > 0) {
       console.warn(
-        `⚠ colorSetup.semanticColorAliases.${aliasName}.lightnessMultiplier takes "${alias.token}" outside OKLCH's 0-100% lightness: ${overshoots.join(', ')}. Lower the multiplier, or start from a different token.`,
+        `⚠ colorSetup.semanticColorAliases.${aliasName}.lightnessMultiplier ${describeOvershoots(alias, token, overshoots)}`,
       )
     }
   }
@@ -170,21 +238,13 @@ export const customColorTokensTree = (data: Record<string, ColorTokensMap> | und
  * file can't reference another `with()` argument from the same call).
  * @param aliases - `cfg.semanticColorAliases`.
  */
-export const semanticColorAliasDefsTree = (aliases: SemanticColorAliases | undefined): ScssTree => {
-  // A one-line Sass map with UNQUOTED keys, unlike every other map here, so it
-  // goes out raw rather than through the formatter.
-  const multiplier = (value: number | { light: number; dark: number } | undefined) => {
-    if (value === undefined) return undefined
-    return raw(typeof value === 'number' ? `${value}` : `(light: ${value.light}, dark: ${value.dark})`)
-  }
-
-  return kebabKeys(aliases ?? {}, (alias) => ({
+export const semanticColorAliasDefsTree = (aliases: SemanticColorAliases | undefined): ScssTree =>
+  kebabKeys(aliases ?? {}, (alias) => ({
     token: toKebabCase(alias.token),
     // `baseColorTokens` is the default map, and naming it explicitly is the
     // same as omitting it, so it is left out.
     'token-map': alias.tokenMap && alias.tokenMap !== 'baseColorTokens' ? toKebabCase(alias.tokenMap) : undefined,
-    opacity: alias.opacity,
-    'lightness-multiplier': multiplier(alias.lightnessMultiplier),
-    'chroma-multiplier': multiplier(alias.chromaMultiplier),
+    opacity: perMode(alias.opacity),
+    'lightness-multiplier': perMode(alias.lightnessMultiplier),
+    'chroma-multiplier': perMode(alias.chromaMultiplier),
   }))
-}

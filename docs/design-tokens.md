@@ -109,7 +109,17 @@ The token _names_ below (`surface-base`, `accent`, `text-muted`, etc.) come from
 
 Each `baseColorTokens`/`customColorTokens` entry is a hand-picked `{ oklch, hex }` pair per light/dark mode, there's no build step deriving them from a single source color. [oklch.com](https://oklch.com/) is a convenient picker for choosing the OKLCH values and reading off the matching hex.
 
-`semanticColorAliases` entries don't need their own hand-picked pair: instead of duplicating oklch math for a near-duplicate color, they reference an existing token by name and can adjust its `opacity` (absolute) and `lightnessMultiplier`/`chromaMultiplier` (multipliers, not absolute values), via the `get-color-token()` function (see [abstracts.md](abstracts.md)) under the hood.
+A token can also set an `opacity`, one number for both modes or one per mode. Shadows are the typical case for the second form, since a dark surface needs a denser shadow for it to show at all:
+
+```ts
+shadow: {
+  light: { oklch: 'oklch(0 0 0)', hex: '#000' },
+  dark: { oklch: 'oklch(0 0 0)', hex: '#000' },
+  opacity: { light: 0.1, dark: 0.5 },
+},
+```
+
+`semanticColorAliases` entries don't need their own hand-picked pair: instead of duplicating oklch math for a near-duplicate color, they reference an existing token by name and can adjust its `opacity` (absolute, the token's own carries over when left out) and `lightnessMultiplier`/`chromaMultiplier` (multipliers, not absolute values), each as one number or per mode, via the `get-color-token()` function (see [abstracts.md](abstracts.md)) under the hood.
 
 **Nothing in the package reads a color token.** The reset, the base element styles and the utility classes all get by without one, `body` included: it sets `font-family` and `font-size`, not `color`. Color tokens exist for your own CSS to use, which is also what makes the whole axis optional, see [Turning colors off](#turning-colors-off) below.
 

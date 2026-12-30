@@ -287,9 +287,9 @@ The base color palette, generates `--{prefix}-{name}` custom properties.
 | Property                  | Type                         | Required | Description                                                                            |
 | ------------------------- | ---------------------------- | :------: | -------------------------------------------------------------------------------------- |
 | `prefix`                  | `string`                     |   Yes    | Custom-property prefix, e.g. `'color'` → `--color-*`.                                  |
-| `tokens`                  | `Record<string, ColorToken>` |   Yes    | Token name → `{ light: ColorDefinition, dark: ColorDefinition, opacity?: number }`.    |
+| `tokens`                  | `Record<string, ColorToken>` |   Yes    | Token name → `{ light: ColorDefinition, dark: ColorDefinition, opacity? }`.             |
 | `tokens[x].light`/`.dark` | `ColorDefinition`            |   Yes    | `{ oklch: string, hex: string }`, `oklch` used directly, `hex` is the static fallback for browsers without `oklch()`, so it takes any legacy sRGB color: a hex, `rgb()`, `hsl()`, or a named keyword. |
-| `tokens[x].opacity`       | `number`                     |    No    | Shared opacity (0–1) applied to both modes.                                            |
+| `tokens[x].opacity`       | `number` or `{ light: number, dark: number }` |    No    | Absolute opacity (0–1), single or per-mode. Replaces any alpha written in the colors. |
 
 → Full guide: [design-tokens.md#color-tokens](design-tokens.md#color-tokens)
 
@@ -313,7 +313,7 @@ Optional. Semantic names (e.g. `'text-muted'`) aliasing a token from `baseColorT
 | --------------------- | --------------------------------------------- | :------: | --------------------------------------------------------------------------------------------------------- |
 | `token`               | `string`                                      |   Yes    | Token name to alias, looked up in `tokenMap`.                                                             |
 | `tokenMap`            | `string`                                      |    No    | `'baseColorTokens'` (default), or a key into `customColorTokens`.                                         |
-| `opacity`             | `number`                                      |    No    | Opacity (0–1) applied to all oklch/hex variants.                                                          |
+| `opacity`             | `number` or `{ light: number, dark: number }` |    No    | Absolute opacity (0–1), single or per-mode. Left out, the token's own `opacity` carries over.             |
 | `lightnessMultiplier` | `number` or `{ light: number, dark: number }` |    No    | Multiplier applied to the token's current lightness, single or per-mode. Not an absolute lightness value. |
 | `chromaMultiplier`    | `number` or `{ light: number, dark: number }` |    No    | Multiplier applied to the token's current chroma, single or per-mode. Not an absolute chroma value.       |
 

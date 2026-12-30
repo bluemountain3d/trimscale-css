@@ -370,11 +370,15 @@ export type ColorDefinition = {
   hex: string
 }
 
-/** One base color token's light/dark definitions, plus optional shared opacity and which CSS properties to generate utility classes for. */
+/** One value for both modes, or one per mode. */
+export type PerMode<T> = T | { light: T; dark: T }
+
+/** One base color token's light/dark definitions, plus optional opacity and which CSS properties to generate utility classes for. */
 export type ColorToken = {
   light: ColorDefinition
   dark: ColorDefinition
-  opacity?: number
+  /** Absolute opacity (0-1), replacing any alpha written in the colors. One number for both modes, or one per mode. */
+  opacity?: PerMode<number>
   // utilities?: ColorUtilityProperty[]
 }
 
@@ -389,12 +393,12 @@ export type SemanticAlias = {
   token: string
   /** `'baseColorTokens'` (default), or a key into `customColorTokens`. */
   tokenMap?: 'baseColorTokens' | (string & {})
-  /** Absolute opacity (0-1) applied to all oklch/hex variants. */
-  opacity?: number
+  /** Absolute opacity (0-1), one number for both modes or one per mode. Replaces the token's own `opacity`, which carries over when this is left out. */
+  opacity?: PerMode<number>
   /** Multiplier applied to the token's current lightness, NOT an absolute lightness value. */
-  lightnessMultiplier?: number | { light: number; dark: number }
+  lightnessMultiplier?: PerMode<number>
   /** Multiplier applied to the token's current chroma, NOT an absolute chroma value. */
-  chromaMultiplier?: number | { light: number; dark: number }
+  chromaMultiplier?: PerMode<number>
 }
 
 /** Map of semantic alias name to its `SemanticAlias` definition. */
