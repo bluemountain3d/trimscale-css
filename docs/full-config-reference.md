@@ -288,7 +288,7 @@ The base color palette, generates `--{prefix}-{name}` custom properties.
 | ------------------------- | ---------------------------- | :------: | -------------------------------------------------------------------------------------- |
 | `prefix`                  | `string`                     |   Yes    | Custom-property prefix, e.g. `'color'` → `--color-*`.                                  |
 | `tokens`                  | `Record<string, ColorToken>` |   Yes    | Token name → `{ light: ColorDefinition, dark: ColorDefinition, opacity? }`.             |
-| `tokens[x].light`/`.dark` | `ColorDefinition`            |   Yes    | `{ oklch: string, hex: string }`, `oklch` used directly, `hex` is the static fallback for browsers without `oklch()`, so it takes any legacy sRGB color: a hex, `rgb()`, `hsl()`, or a named keyword. |
+| `tokens[x].light`/`.dark` | `ColorDefinition`            |   Yes    | `{ oklch?: string, hex?: string }`, at least one of them, the other is derived. `oklch` is used directly, `hex` is the static fallback for browsers without `oklch()`, so it takes any legacy sRGB color: a hex, `rgb()`, `hsl()`, or a named keyword. |
 | `tokens[x].opacity`       | `number` or `{ light: number, dark: number }` |    No    | Absolute opacity (0–1), single or per-mode. Replaces any alpha written in the colors. |
 
 → Full guide: [design-tokens.md#color-tokens](design-tokens.md#color-tokens)

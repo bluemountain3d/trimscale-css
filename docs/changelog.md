@@ -13,6 +13,7 @@ npx trimscale-css generate
 ### New
 
 - **`opacity` can differ between light and dark**, on color tokens and on `semanticColorAliases`: `opacity: { light: 0.1, dark: 0.5 }`. A plain number still means both modes. See [design-tokens.md](design-tokens.md#color-tokens).
+- **A color token needs only one of `oklch` and `hex`.** The one you leave out is derived: `light: { hex: '#1f6db5' }` is enough. Tokens with both are used as written, so nothing changes for an existing config. If your own code reads `ColorDefinition` from `models/Config.ts`, either field can now be `undefined`.
 
 ### Fixed
 

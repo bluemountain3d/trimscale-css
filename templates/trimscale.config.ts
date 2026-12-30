@@ -344,8 +344,9 @@ const config: TrimscaleConfig = {
 
     /**
      * Base color palette. Each token generates a CSS custom property
-     * (--{prefix}-{name}) with light/dark oklch/hex values and an optional
-     * opacity (single value, or per light/dark). Referenced by name in semanticColorAliases.
+     * (--{prefix}-{name}) with light/dark values and an optional opacity
+     * (single value, or per light/dark). Each mode takes oklch, hex or both, and
+     * one left out is derived. Referenced by name in semanticColorAliases.
      * → docs/full-config-reference.md#colorsetupbasecolortokens
      */
     baseColorTokens: {
@@ -361,8 +362,8 @@ const config: TrimscaleConfig = {
           dark: { oklch: 'oklch(0.943 0 0)', hex: '#ececec' },
         },
         // shadow: {
-        //   light: { oklch: 'oklch(0 0 0)', hex: '#000' },
-        //   dark: { oklch: 'oklch(0 0 0)', hex: '#000' },
+        //   light: { hex: '#000' },
+        //   dark: { hex: '#000' },
         //   opacity: { light: 0.1, dark: 0.5 }, // or one number for both modes
         // },
       },

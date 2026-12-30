@@ -362,13 +362,22 @@ export type DefaultScheme = 'light' | 'dark'
 /** CSS properties a color token can generate a utility class for (see `ColorToken.utilities`). */
 // export type ColorUtilityProperty = 'color' | 'background-color' | 'border-color' | 'fill' | 'stroke'
 
-/** A single light-or-dark color value, given as both `oklch` (used directly) and `hex` (static fallback). */
-export type ColorDefinition = {
+type OklchColor = {
   /** Any valid `oklch()`: lightness as a percentage or a 0-1 number, hue as a number or an angle. */
   oklch: string
+}
+
+type FallbackColor = {
   /** The static fallback tier, for browsers without `oklch()`, so any legacy sRGB color works here: a hex, `rgb()`, `hsl()`, or a named keyword. */
   hex: string
 }
+
+/**
+ * A single light-or-dark color value: `oklch` (used directly), `hex` (static
+ * fallback), or both. One left out is derived from the other, and one given is
+ * used as written. A color outside sRGB needs `oklch`, since a hex can't hold it.
+ */
+export type ColorDefinition = (OklchColor & Partial<FallbackColor>) | (FallbackColor & Partial<OklchColor>)
 
 /** One value for both modes, or one per mode. */
 export type PerMode<T> = T | { light: T; dark: T }
