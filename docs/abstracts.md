@@ -97,6 +97,7 @@ Looks up a color token by name and returns its `(light: (oklch:, hex:), dark: (o
 
 ```scss
 fn.get-color-token('bg-canvas', $tokens: var.$base-color-tokens, $opacity: 0.5);
+fn.get-color-token('shadow', $tokens: var.$base-color-tokens, $opacity: (light: 0.2, dark: 0.6));
 fn.get-color-token('ink', $tokens: var.$base-color-tokens, $chroma-multiplier: (light: 0.8, dark: 1.2));
 ```
 
@@ -106,11 +107,13 @@ Parameters:
 | ----------------------- | -------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `$token`                | string               | (required) | Token name to look up, e.g. `'bg-canvas'`                                                                                                      |
 | `$tokens`               | map                  | (required) | Source map to look up `$token` in, same shape `mx.generate-color-tokens` takes                                                                 |
-| `$opacity`              | number or null       | `null`     | Absolute opacity (0–1) applied to all oklch/hex variants                                                                                       |
+| `$opacity`              | number, map, or null | `null`     | Absolute opacity (0–1): a single number for both modes, or `(light:, dark:)` for per-mode. `null` keeps the token's own `opacity`              |
 | `$lightness-multiplier` | number, map, or null | `null`     | Multiplier applied to the token's current lightness (NOT an absolute value): a single number for both modes, or `(light:, dark:)` for per-mode |
 | `$chroma-multiplier`    | number, map, or null | `null`     | Multiplier applied to the token's current chroma (NOT an absolute value): a single number for both modes, or `(light:, dark:)` for per-mode    |
 
-`$lightness-multiplier`/`$chroma-multiplier` multiply the token's _existing_ channel value, they don't set an absolute target (unlike `$opacity`), and accept a `(light:, dark:)` map because the light/dark base values aren't perceptual mirrors of each other, a flat multiplier can land differently in each mode. The return value is shaped like a single `$tokens` entry, so it feeds straight into `semanticColorAliases` or your own `mx.generate-color-tokens` call.
+`$lightness-multiplier`/`$chroma-multiplier` multiply the token's _existing_ channel value, they don't set an absolute target (unlike `$opacity`), and accept a `(light:, dark:)` map because the light/dark base values aren't perceptual mirrors of each other, a flat multiplier can land differently in each mode. The return value is shaped like a single `$tokens` entry, with both formats filled in even if the token was written with one, so it feeds straight into `semanticColorAliases` or your own `mx.generate-color-tokens` call.
+
+`$opacity` replaces the token's own `opacity` rather than multiplying it. Left out, the token's `opacity` carries over to the result, and a token without one keeps the alpha its colors are written with.
 
 Both multipliers are clamped to what OKLCH can hold: lightness to 0-100%, chroma to 0 and up. A multiplier that overshoots lands on white, black, or gray rather than on an unrepresentable color, and `generate` warns which `colorSetup.semanticColorAliases` field caused it. The returned `hex` entry is the plain-color tier, gamut-mapped into sRGB and rounded to 8-bit channels so it works in browsers with no `oklch()` support; the `oklch` entry keeps the full precision and the wide-gamut value.
 
@@ -211,6 +214,8 @@ $brand-tokens: (
 );
 // → --brand-primary, with the full hex/oklch/light-dark fallback chain
 ```
+
+Either of `oklch` and `hex` can be left out of a mode, and is then derived from the other.
 
 Parameters:
 

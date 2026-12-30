@@ -362,19 +362,32 @@ export type DefaultScheme = 'light' | 'dark'
 /** CSS properties a color token can generate a utility class for (see `ColorToken.utilities`). */
 // export type ColorUtilityProperty = 'color' | 'background-color' | 'border-color' | 'fill' | 'stroke'
 
-/** A single light-or-dark color value, given as both `oklch` (used directly) and `hex` (static fallback). */
-export type ColorDefinition = {
+type OklchColor = {
   /** Any valid `oklch()`: lightness as a percentage or a 0-1 number, hue as a number or an angle. */
   oklch: string
+}
+
+type FallbackColor = {
   /** The static fallback tier, for browsers without `oklch()`, so any legacy sRGB color works here: a hex, `rgb()`, `hsl()`, or a named keyword. */
   hex: string
 }
 
-/** One base color token's light/dark definitions, plus optional shared opacity and which CSS properties to generate utility classes for. */
+/**
+ * A single light-or-dark color value: `oklch` (used directly), `hex` (static
+ * fallback), or both. One left out is derived from the other, and one given is
+ * used as written. A color outside sRGB needs `oklch`, since a hex can't hold it.
+ */
+export type ColorDefinition = (OklchColor & Partial<FallbackColor>) | (FallbackColor & Partial<OklchColor>)
+
+/** One value for both modes, or one per mode. */
+export type PerMode<T> = T | { light: T; dark: T }
+
+/** One base color token's light/dark definitions, plus optional opacity and which CSS properties to generate utility classes for. */
 export type ColorToken = {
   light: ColorDefinition
   dark: ColorDefinition
-  opacity?: number
+  /** Absolute opacity (0-1), replacing any alpha written in the colors. One number for both modes, or one per mode. */
+  opacity?: PerMode<number>
   // utilities?: ColorUtilityProperty[]
 }
 
@@ -389,12 +402,12 @@ export type SemanticAlias = {
   token: string
   /** `'baseColorTokens'` (default), or a key into `customColorTokens`. */
   tokenMap?: 'baseColorTokens' | (string & {})
-  /** Absolute opacity (0-1) applied to all oklch/hex variants. */
-  opacity?: number
+  /** Absolute opacity (0-1), one number for both modes or one per mode. Replaces the token's own `opacity`, which carries over when this is left out. */
+  opacity?: PerMode<number>
   /** Multiplier applied to the token's current lightness, NOT an absolute lightness value. */
-  lightnessMultiplier?: number | { light: number; dark: number }
+  lightnessMultiplier?: PerMode<number>
   /** Multiplier applied to the token's current chroma, NOT an absolute chroma value. */
-  chromaMultiplier?: number | { light: number; dark: number }
+  chromaMultiplier?: PerMode<number>
 }
 
 /** Map of semantic alias name to its `SemanticAlias` definition. */

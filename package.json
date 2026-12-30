@@ -1,6 +1,6 @@
 {
   "name": "trimscale-css",
-  "version": "1.0.0-beta.6",
+  "version": "1.0.0-beta.7",
   "bin": {
     "trimscale-css": "./bin/init.js"
   },
@@ -9,7 +9,7 @@
     "type": "git",
     "url": "git+https://github.com/bluemountain3d/trimscale-css.git"
   },
-  "homepage": "https://github.com/bluemountain3d/trimscale-css#readme",
+  "homepage": "https://bluemountain3d.github.io/trimscale-css/",
   "bugs": {
     "url": "https://github.com/bluemountain3d/trimscale-css/issues"
   },
@@ -45,7 +45,8 @@
     "prepack": "pnpm run build",
     "pack:dated": "node ./devScripts/pack.ts",
     "generate": "node ./scripts/generateBridge.ts",
-    "measure": "node ./devScripts/measureOutput.ts"
+    "measure": "node ./devScripts/measureOutput.ts",
+    "check:instancing": "node ./devScripts/checkInstancing.ts"
   },
   "keywords": [
     "scss",

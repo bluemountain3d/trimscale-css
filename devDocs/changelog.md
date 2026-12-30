@@ -4,7 +4,55 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
-## [1.0.0-beta.6]
+## [1.0.0-beta.7] - 2026-12-30
+
+### Added
+
+- `opacity` on `ColorToken` and `SemanticAlias` takes `{ light, dark }` as well
+  as a number, the same form as the two multipliers (shared type
+  `PerMode<T>`). `fn.get-color-token`'s `$opacity` and the `opacity` key read by
+  `mx.generate-color-tokens` accept the matching `(light:, dark:)` map. The two
+  static fallback tiers take the value for `$default-scheme`, the same mode
+  they take the color from.
+- `ColorDefinition` takes `oklch`, `hex` or both. `complete-token` in
+  `_fn_color-token-utils.scss` derives a missing one, for
+  `mx.generate-color-tokens` and `fn.get-color-token` alike: `oklch` through
+  `color.to-space`, `hex` through the same gamut-mapped fallback that aliases
+  use. Derived chroma is rounded to four decimals rather than three, since
+  three changed at least one 8-bit channel for 609 of 3000 random hex colors
+  and four for none. A gray keeps its `none` hue.
+- `assertColorDefinitions` in `loadConfig` stops on a definition with neither
+  format, and on a lone one the browser has to resolve (`currentColor`,
+  `var()`), naming the field.
+
+### Changed
+
+- `warnAboutClampedAliases` reads lightness from `hex` when a token has no
+  `oklch`. Hex notation only; `rgb()`, `hsl()` and named colors are skipped.
+- `warnAboutClampedAliases` names the overshooting mode and the multiplier,
+  gives the highest multiplier that fits, says that a plain number applies to
+  both modes, and for a plain number gives the mirrored multiplier (the same
+  share of the available lightness, toward black).
+
+### Fixed
+
+- `fn.get-color-token` dropped the token's `opacity` as soon as any adjustment
+  was passed: it read alpha from the `oklch()` value only and returned a map
+  without the key. Alpha is now resolved per mode as the argument, else the
+  token's `opacity`, else the color's own alpha.
+
+### Internal
+
+- `abstracts/functions/_fn_color-token-utils.scss` holds the per-mode lookup and
+  the `> 1` normalization that existed in four copies, plus the sRGB fallback
+  conversion moved from `_fn_get-color-token.scss`. It is not forwarded from
+  `functions/_index.scss`, so it adds no public API.
+- `pnpm check:instancing` runs the branch of `parseFontBuffer` that instances a
+  variable font at weight 400, which no font in `fixtures/fonts/` reaches. A
+  TTF has to match the original Roboto's metrics, and a WOFF2 has to warn and
+  fall back. Its two fonts are in `devScripts/fixtures/`, outside `files`.
+
+## [1.0.0-beta.6] - 2026-11-12
 
 ### Added
 

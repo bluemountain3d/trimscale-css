@@ -1,0 +1,134 @@
+@use "./fn_number-utils" as *;
+
+@use "sass:color";
+@use "sass:map";
+@use "sass:math";
+@use "sass:meta";
+
+/// Helpers shared by `fn.get-color-token` and `mx.generate-color-tokens`.
+/// Not forwarded from `functions/_index.scss`, so nothing here is public API.
+/// The names carry no leading underscore because Sass makes such members
+/// private to their own module, which would shut out the mixin.
+
+/// Decimal places every derived channel value is rounded to. Sass carries 10
+/// significant digits, which lands values like `oklch(72.9553208225% ...)` in
+/// the output; three decimals is finer than any display can resolve.
+$color-decimals: 3;
+
+/// The plain-color tier of `mx.generate-color-tokens` is the one that has to
+/// work in browsers with no `oklch()` support, so it can hold nothing but
+/// legacy sRGB. Two steps are needed to get there, and skipping either one
+/// produces a value that looks fine in the source and fails in a browser:
+///
+/// 1. `color.to-gamut`, because a derived color can sit outside sRGB (either
+///    from a wide-gamut base token or from a chroma multiplier). Converting
+///    without mapping keeps the out-of-range channels, e.g.
+///    `color(srgb 2.66 2.10 2.25)`.
+/// 2. `rgb` rather than `srgb` as the target space, because Sass serializes
+///    the `srgb` space as `color(srgb ...)`, a function with *worse* support
+///    than the `oklch()` this tier exists to back up.
+///
+/// Channels are rounded to 8-bit integers: this tier can't reach a display
+/// that resolves more than that, and integers serialize as `rgb(139, 160,
+/// 255)` instead of a percentage with ten decimals.
+/// @access private
+@function to-srgb-fallback($color) {
+  $srgb: color.to-space(color.to-gamut($color, $space: srgb, $method: local-minde), rgb);
+
+  @return rgba(
+    math.round(color.channel($srgb, "red")),
+    math.round(color.channel($srgb, "green")),
+    math.round(color.channel($srgb, "blue")),
+    round(color.channel($srgb, "alpha"), $color-decimals)
+  );
+}
+
+/// Resolves an `opacity` entry for one mode, as a 0-1 number.
+///
+/// @access private
+/// @param {Number | Map | null} $opacity - One number for both modes, or
+///   `(light: Number, dark: Number)`. A number above 1 is read as a percentage.
+/// @param {String} $mode - `light` or `dark`.
+/// @return {Number | null} `null` when no opacity is set for the mode, which
+///   means "keep the color's own alpha". Compare against `null` rather than
+///   testing for truthiness, `0` is a real value.
+@function opacity-for-mode($opacity, $mode) {
+  $value: if(sass(meta.type-of($opacity) == map): map.get($opacity, $mode); else: $opacity);
+
+  @if $value != null and $value > 1 {
+    @return math.div($value, 100);
+  }
+
+  @return $value;
+}
+
+/// Converts a color to `oklch`, for a token that only has a `hex`.
+///
+/// Chroma keeps one decimal more than `$color-decimals`: at three, about one
+/// hex color in five lands on a different 8-bit channel when converted back,
+/// at four none do. A gray has no hue, which Sass writes as `none`, and
+/// rounding it would turn it into a real 0deg.
+///
+/// @access private
+/// @param {Color} $color - Any color Sass can compute with.
+/// @return {Color}
+@function _to-oklch($color) {
+  $oklch: color.to-space($color, oklch);
+  $rounded: color.change(
+    $oklch,
+    $lightness: round(color.channel($oklch, "lightness"), $color-decimals),
+    $chroma: round(color.channel($oklch, "chroma"), $color-decimals + 1),
+    $alpha: round(color.channel($oklch, "alpha"), $color-decimals)
+  );
+
+  @if color.is-missing($oklch, "hue") {
+    @return $rounded;
+  }
+
+  @return color.change($rounded, $hue: round(color.channel($oklch, "hue"), $color-decimals));
+}
+
+/// Fills in whichever of `oklch` and `hex` a definition leaves out, derived
+/// from the other. One that has both is returned as written.
+///
+/// @access private
+/// @param {Map} $definition - `(oklch:, hex:)`, at least one of them.
+/// @return {Map} `(oklch:, hex:)`
+/// @throws Error if both are missing, or the only one given isn't a color
+///   Sass can compute with (`currentColor`, a `var()`)
+@function _complete-definition($definition) {
+  $oklch: map.get($definition, oklch);
+  $hex: map.get($definition, hex);
+
+  @if $oklch != null and $hex != null {
+    @return $definition;
+  }
+
+  $source: if(sass($oklch != null): $oklch; else: $hex);
+
+  @if meta.type-of($source) != color {
+    @error "A color token needs `oklch`, `hex` or both, and one given alone has to be a color Sass can convert. Got #{meta.inspect($definition)}.";
+  }
+
+  @if $oklch == null {
+    @return map.merge($definition, (oklch: _to-oklch($hex)));
+  }
+
+  @return map.merge($definition, (hex: to-srgb-fallback($oklch)));
+}
+
+/// Fills in the missing format for both modes of a token.
+///
+/// @access private
+/// @param {Map} $token - `(light: (oklch:, hex:), dark: (oklch:, hex:))`, plus
+///   any other keys, which pass through.
+/// @return {Map}
+@function complete-token($token) {
+  @return map.merge(
+    $token,
+    (
+      light: _complete-definition(map.get($token, light)),
+      dark: _complete-definition(map.get($token, dark)),
+    )
+  );
+}

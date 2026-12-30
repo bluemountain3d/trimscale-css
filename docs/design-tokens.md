@@ -107,9 +107,28 @@ These static tokens are opt-in. By default, text styled through `font-setup` or 
 
 The token _names_ below (`surface-base`, `accent`, `text-muted`, etc.) come from `colorSetup`'s three palettes in `trimscale.config.ts`: `baseColorTokens`, `customColorTokens` (an optional field, not present in the starter template, for extra palettes such as a `campaign` palette), and `semanticColorAliases`. The starter palette shipped in the default config is meant to be replaced with your own values, not treated as fixed brand colors.
 
-Each `baseColorTokens`/`customColorTokens` entry is a hand-picked `{ oklch, hex }` pair per light/dark mode, there's no build step deriving them from a single source color. [oklch.com](https://oklch.com/) is a convenient picker for choosing the OKLCH values and reading off the matching hex.
+Each `baseColorTokens`/`customColorTokens` entry has a color per light/dark mode, written as `oklch`, `hex` or both. `oklch` is what current browsers use, `hex` is the fallback for browsers without `oklch()`. Leave one out and it is derived from the other:
 
-`semanticColorAliases` entries don't need their own hand-picked pair: instead of duplicating oklch math for a near-duplicate color, they reference an existing token by name and can adjust its `opacity` (absolute) and `lightnessMultiplier`/`chromaMultiplier` (multipliers, not absolute values), via the `get-color-token()` function (see [abstracts.md](abstracts.md)) under the hood.
+```ts
+accent: {
+  light: { hex: '#5b6bab' }, // oklch derived
+  dark: { oklch: 'oklch(0.733 0.045 74)' }, // hex derived, mapped into sRGB
+},
+```
+
+Give both when you want to choose the fallback yourself: they are then used exactly as written, and nothing checks that they are the same color. A color outside sRGB has to be written as `oklch`, since a hex can't hold it. `currentColor` and `var()` can't be converted, so they need the other format next to them, and `generate` stops and names the field if it is missing. [oklch.com](https://oklch.com/) is a convenient picker for choosing OKLCH values.
+
+A token can also set an `opacity`, one number for both modes or one per mode. Shadows are the typical case for the second form, since a dark surface needs a denser shadow for it to show at all:
+
+```ts
+shadow: {
+  light: { hex: '#000' },
+  dark: { hex: '#000' },
+  opacity: { light: 0.1, dark: 0.5 },
+},
+```
+
+`semanticColorAliases` entries don't need their own hand-picked pair: instead of duplicating oklch math for a near-duplicate color, they reference an existing token by name and can adjust its `opacity` (absolute, the token's own carries over when left out) and `lightnessMultiplier`/`chromaMultiplier` (multipliers, not absolute values), each as one number or per mode, via the `get-color-token()` function (see [abstracts.md](abstracts.md)) under the hood.
 
 **Nothing in the package reads a color token.** The reset, the base element styles and the utility classes all get by without one, `body` included: it sets `font-family` and `font-size`, not `color`. Color tokens exist for your own CSS to use, which is also what makes the whole axis optional, see [Turning colors off](#turning-colors-off) below.
 
