@@ -7,39 +7,6 @@
 @use "sass:meta";
 @use "sass:math";
 
-/// Decimal places every derived channel value is rounded to. Sass carries 10
-/// significant digits, which lands values like `oklch(72.9553208225% ...)` in
-/// the output; three decimals is finer than any display can resolve.
-$_color-decimals: 3;
-
-/// The plain-color tier of `mx.generate-color-tokens` is the one that has to
-/// work in browsers with no `oklch()` support, so it can hold nothing but
-/// legacy sRGB. Two steps are needed to get there, and skipping either one
-/// produces a value that looks fine in the source and fails in a browser:
-///
-/// 1. `color.to-gamut`, because a derived color can sit outside sRGB (either
-///    from a wide-gamut base token or from a chroma multiplier). Converting
-///    without mapping keeps the out-of-range channels, e.g.
-///    `color(srgb 2.66 2.10 2.25)`.
-/// 2. `rgb` rather than `srgb` as the target space, because Sass serializes
-///    the `srgb` space as `color(srgb ...)`, a function with *worse* support
-///    than the `oklch()` this tier exists to back up.
-///
-/// Channels are rounded to 8-bit integers: this tier can't reach a display
-/// that resolves more than that, and integers serialize as `rgb(139, 160,
-/// 255)` instead of a percentage with ten decimals.
-/// @access private
-@function _to-srgb-fallback($color) {
-  $srgb: color.to-space(color.to-gamut($color, $space: srgb, $method: local-minde), rgb);
-
-  @return rgba(
-    math.round(color.channel($srgb, "red")),
-    math.round(color.channel($srgb, "green")),
-    math.round(color.channel($srgb, "blue")),
-    round(color.channel($srgb, "alpha"), $_color-decimals)
-  );
-}
-
 /// @group Abstracts/Functions
 /// @name Get Color Token
 ///
@@ -72,7 +39,8 @@ $_color-decimals: 3;
 ///   number applied to both modes or `(light: Number, dark: Number)`.
 /// @return {Map} Shape: (light: (oklch:, hex:), dark: (oklch:, hex:)). The
 ///   opacity is part of the colors, except with no adjustments at all: the
-///   token is then returned as it is, `opacity` key included.
+///   token then keeps its `opacity` key. A token written with only one of
+///   `oklch` and `hex` gets the other derived.
 /// @throws Error if $token doesn't exist in $tokens
 ///
 /// @example scss
@@ -100,7 +68,9 @@ $_color-decimals: 3;
     @error "Token \"#{$token}\" does not exist in $tokens.";
   }
 
-  $value: map.get($tokens-map, $token);
+  // Both formats are filled in up front, so everything below, and the caller,
+  // can rely on them whichever one the token was written with.
+  $value: token-utils.complete-token(map.get($tokens-map, $token));
 
   @if $chroma-multiplier == null and $lightness-multiplier == null and $opacity ==null {
     @return $value;
@@ -153,25 +123,25 @@ $_color-decimals: 3;
   // Set New Values
   $new-light-oklch: color.change(
     $light-oklch,
-    $lightness: round($light-l, $_color-decimals),
-    $chroma: round($light-c, $_color-decimals),
-    $alpha: round(if(sass($light-alpha != null): $light-alpha; else: color.channel($light-oklch, "alpha")), $_color-decimals)
+    $lightness: round($light-l, token-utils.$color-decimals),
+    $chroma: round($light-c, token-utils.$color-decimals),
+    $alpha: round(if(sass($light-alpha != null): $light-alpha; else: color.channel($light-oklch, "alpha")), token-utils.$color-decimals)
   );
   $new-dark-oklch: color.change(
     $dark-oklch,
-    $lightness: round($dark-l, $_color-decimals),
-    $chroma: round($dark-c, $_color-decimals),
-    $alpha: round(if(sass($dark-alpha != null): $dark-alpha; else: color.channel($dark-oklch, "alpha")), $_color-decimals)
+    $lightness: round($dark-l, token-utils.$color-decimals),
+    $chroma: round($dark-c, token-utils.$color-decimals),
+    $alpha: round(if(sass($dark-alpha != null): $dark-alpha; else: color.channel($dark-oklch, "alpha")), token-utils.$color-decimals)
   );
 
   @return (
     light: (
       oklch: $new-light-oklch,
-      hex: _to-srgb-fallback($new-light-oklch)
+      hex: token-utils.to-srgb-fallback($new-light-oklch)
     ),
     dark: (
       oklch: $new-dark-oklch,
-      hex: _to-srgb-fallback($new-dark-oklch)
+      hex: token-utils.to-srgb-fallback($new-dark-oklch)
     )
   );
 }

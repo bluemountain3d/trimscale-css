@@ -1,4 +1,4 @@
-import type { SemanticAlias, SizeStep, TrimscaleConfig } from 'trimscale-css/models/Config.ts'
+import type { ColorDefinition, SemanticAlias, SizeStep, TrimscaleConfig } from 'trimscale-css/models/Config.ts'
 import type { Plugin } from 'vite'
 
 // Same conversion the generator uses for token names (scripts/helpers.ts)
@@ -214,8 +214,11 @@ function colorTokens(config: TrimscaleConfig) {
       <span class="color-tokens__source">${detail}</span>
     </li>`
 
+  // The value as the config has it: a token can leave out either format.
+  const written = (def: ColorDefinition) => def.oklch ?? def.hex ?? ''
+
   const base = Object.entries(setup.baseColorTokens.tokens).map(([name, token]) =>
-    swatch(name, `${escapeHtml(token.light.oklch)}<br />${escapeHtml(token.dark.oklch)}`),
+    swatch(name, `${escapeHtml(written(token.light))}<br />${escapeHtml(written(token.dark))}`),
   )
   const aliases = Object.entries(setup.semanticColorAliases ?? {}).map(([name, alias]) =>
     swatch(name, derivation(alias)),

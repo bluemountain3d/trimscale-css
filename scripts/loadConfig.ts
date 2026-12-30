@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { TrimscaleConfig } from '../models/Config.ts'
+import { assertColorDefinitions } from './colorTokens.ts'
 
 /**
  * Fields that moved to a new location, with the release that moved them. A
@@ -202,6 +203,7 @@ export const loadConfig = async (): Promise<TrimscaleConfig> => {
   assertNoLegacyFields(cfg)
   assertHasOutputTarget(cfg)
   assertRootFontSize(cfg)
+  assertColorDefinitions(cfg)
   return normalizeConfig(cfg)
 }
 

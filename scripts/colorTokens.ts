@@ -1,5 +1,6 @@
 import type {
   ColorDefinition,
+  ColorSetup,
   ColorToken,
   ColorTokensMap,
   PerMode,
@@ -15,8 +16,11 @@ import { kebabKeys, raw, type ScssTree, toKebabCase } from './helpers.ts'
  * the generated bridge file.
  */
 
-/** Both channels are raw CSS the config author wrote (`oklch(...)`, `#f5f6f8`), so neither is quoted. */
-const colorDefinitionTree = (def: ColorDefinition): ScssTree => ({ oklch: raw(def.oklch), hex: raw(def.hex) })
+/** Both formats are raw CSS the config author wrote (`oklch(...)`, `#f5f6f8`), so neither is quoted. One left out is derived in the SCSS, so it is simply absent here. */
+const colorDefinitionTree = (def: ColorDefinition): ScssTree => ({
+  oklch: def.oklch === undefined ? undefined : raw(def.oklch),
+  hex: def.hex === undefined ? undefined : raw(def.hex),
+})
 
 /**
  * A number for both modes, or a `(light: ..., dark: ...)` pair. The pair is a
@@ -57,6 +61,40 @@ const parseOklchLightness = (oklch: string): number | null => {
   return Number.isNaN(value) ? null : match[2] === '%' ? value / 100 : value
 }
 
+/**
+ * The OKLCH lightness of a hex color, as a 0-1 number: sRGB to linear light,
+ * then the lightness row of the OKLab matrices (https://bottosson.github.io/posts/oklab/).
+ * Computed here because `generate` has no Sass compiler to ask.
+ * @returns `null` for any other notation (`rgb()`, a named color), the same
+ *   "nothing to check" as {@link parseOklchLightness}.
+ */
+const parseHexLightness = (hex: string): number | null => {
+  const digits = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(hex.trim())?.[1]
+  if (!digits) return null
+
+  const size = digits.length < 6 ? 1 : 2
+  const channel = (index: number): number => {
+    const part = digits.slice(index * size, (index + 1) * size)
+    const value = Number.parseInt(size === 1 ? part + part : part, 16) / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }
+  const [r, g, b] = [channel(0), channel(1), channel(2)]
+
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+
+  // Clamped because white lands a rounding error above 1, which would report
+  // an untouched color as overshooting.
+  return Math.min(1, 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s)
+}
+
+/** A definition's lightness from whichever format it has, `oklch` first since that is the one used directly. */
+const lightnessOf = (def: ColorDefinition): number | null => {
+  if (def.oklch !== undefined) return parseOklchLightness(def.oklch)
+  return def.hex === undefined ? null : parseHexLightness(def.hex)
+}
+
 type Overshoot = { mode: Mode; lightness: number; scaled: number }
 
 const percent = (value: number): string => `${(value * 100).toFixed(1)}%`
@@ -73,7 +111,7 @@ const mirroredMultiplier = (alias: SemanticAlias, token: ColorToken, overshoots:
   const [overshoot] = overshoots
   if (typeof multiplier !== 'number' || multiplier <= 1 || overshoots.length !== 1 || !overshoot) return null
 
-  const other = parseOklchLightness(token[overshoot.mode === 'light' ? 'dark' : 'light'].oklch)
+  const other = lightnessOf(token[overshoot.mode === 'light' ? 'dark' : 'light'])
   if (!other) return null
 
   return 1 - (other * multiplier - other) / (1 - other)
@@ -152,7 +190,7 @@ export const warnAboutClampedAliases = (cfg: TrimscaleConfig): void => {
     }
 
     const overshoots = MODES.flatMap((mode) => {
-      const lightness = parseOklchLightness(token[mode].oklch)
+      const lightness = lightnessOf(token[mode])
       if (lightness === null) return []
 
       const scaled = lightness * multiplierFor(alias.lightnessMultiplier, mode)
@@ -162,6 +200,50 @@ export const warnAboutClampedAliases = (cfg: TrimscaleConfig): void => {
     if (overshoots.length > 0) {
       console.warn(
         `⚠ colorSetup.semanticColorAliases.${aliasName}.lightnessMultiplier ${describeOvershoots(alias, token, overshoots)}`,
+      )
+    }
+  }
+}
+
+/** Every light/dark definition in the base and custom palettes, with its path in the config for messages. */
+const colorDefinitions = (colors: ColorSetup): { path: string; def: ColorDefinition }[] => {
+  const maps: [string, ColorTokensMap | undefined][] = [
+    ['colorSetup.baseColorTokens', colors.baseColorTokens],
+    ...Object.entries(colors.customColorTokens ?? {}).map(([name, map]): [string, ColorTokensMap] => [
+      `colorSetup.customColorTokens.${name}`,
+      map,
+    ]),
+  ]
+
+  return maps.flatMap(([mapPath, map]) =>
+    Object.entries(map?.tokens ?? {}).flatMap(([tokenName, token]) =>
+      MODES.map((mode) => ({ path: `${mapPath}.tokens.${tokenName}.${mode}`, def: token[mode] })),
+    ),
+  )
+}
+
+/** Values that only exist once a browser resolves them, so there is no color to convert at build time. */
+const RUNTIME_COLOR = /\bcurrentcolor\b|\b(var|env)\(|\(\s*from\s/i
+
+/**
+ * Stops on a color definition that can't be completed: neither format given,
+ * or only one, holding something Sass can't convert. The SCSS throws too, but
+ * only `generate` can name the field.
+ */
+export const assertColorDefinitions = (cfg: TrimscaleConfig): void => {
+  if (!cfg.colorSetup) return
+
+  for (const { path, def } of colorDefinitions(cfg.colorSetup)) {
+    if (def?.oklch === undefined && def?.hex === undefined) {
+      throw new Error(`\`${path}\` in trimscale.config.ts has no color. Give it \`oklch\`, \`hex\`, or both.`)
+    }
+
+    if (def.oklch !== undefined && def.hex !== undefined) continue
+
+    const [given, missing] = def.oklch === undefined ? (['hex', 'oklch'] as const) : (['oklch', 'hex'] as const)
+    if (RUNTIME_COLOR.test(def[given] ?? '')) {
+      throw new Error(
+        `\`${path}.${given}\` in trimscale.config.ts is \`${def[given]}\`, which only the browser can resolve, so \`${missing}\` can't be derived from it. Add \`${missing}\` next to it.`,
       )
     }
   }
@@ -178,9 +260,9 @@ const LEGACY_SRGB_COLOR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgba?|hsl
 /**
  * Warns when a `hex` value is something a browser without `oklch()` support
  * can't parse. Serving those browsers is the entire reason that tier exists,
- * and a base token's value reaches it exactly as written (only a
- * `semanticColorAliases` entry with a multiplier derives its own, gamut-mapped
- * in `get-color-token`). A `color()`, `lab()` or `oklch()` there compiles
+ * and a base token's value reaches it exactly as written (one left out is derived
+ * in the SCSS, gamut-mapped, as is that of a `semanticColorAliases` entry with
+ * an adjustment). A `color()`, `lab()` or `oklch()` there compiles
  * cleanly and fails only where nobody looks: every browser new enough to run
  * a dev server matches one of the `oklch()` tiers below and never reads this
  * one.
@@ -193,19 +275,9 @@ export const warnAboutFallbackColors = (cfg: TrimscaleConfig): void => {
   const colors = cfg.colorSetup
   if (!colors) return
 
-  const maps: [string, ColorTokensMap][] = [
-    ['colorSetup.baseColorTokens', colors.baseColorTokens],
-    ...Object.entries(colors.customColorTokens ?? {}).map(
-      ([name, map]) => [`colorSetup.customColorTokens.${name}`, map] as [string, ColorTokensMap],
-    ),
-  ]
-
-  const offenders = maps.flatMap(([mapPath, map]) =>
-    Object.entries(map.tokens).flatMap(([tokenName, token]) =>
-      MODES.filter((mode) => !LEGACY_SRGB_COLOR.test(token[mode].hex.trim())).map(
-        (mode) => `${mapPath}.tokens.${tokenName}.${mode}.hex ("${token[mode].hex}")`,
-      ),
-    ),
+  // A `hex` left out is derived as legacy sRGB, so there is nothing to check.
+  const offenders = colorDefinitions(colors).flatMap(({ path, def }) =>
+    def.hex === undefined || LEGACY_SRGB_COLOR.test(def.hex.trim()) ? [] : [`${path}.hex ("${def.hex}")`],
   )
 
   if (offenders.length === 0) return

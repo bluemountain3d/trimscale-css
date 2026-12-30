@@ -111,7 +111,7 @@ Parameters:
 | `$lightness-multiplier` | number, map, or null | `null`     | Multiplier applied to the token's current lightness (NOT an absolute value): a single number for both modes, or `(light:, dark:)` for per-mode |
 | `$chroma-multiplier`    | number, map, or null | `null`     | Multiplier applied to the token's current chroma (NOT an absolute value): a single number for both modes, or `(light:, dark:)` for per-mode    |
 
-`$lightness-multiplier`/`$chroma-multiplier` multiply the token's _existing_ channel value, they don't set an absolute target (unlike `$opacity`), and accept a `(light:, dark:)` map because the light/dark base values aren't perceptual mirrors of each other, a flat multiplier can land differently in each mode. The return value is shaped like a single `$tokens` entry, so it feeds straight into `semanticColorAliases` or your own `mx.generate-color-tokens` call.
+`$lightness-multiplier`/`$chroma-multiplier` multiply the token's _existing_ channel value, they don't set an absolute target (unlike `$opacity`), and accept a `(light:, dark:)` map because the light/dark base values aren't perceptual mirrors of each other, a flat multiplier can land differently in each mode. The return value is shaped like a single `$tokens` entry, with both formats filled in even if the token was written with one, so it feeds straight into `semanticColorAliases` or your own `mx.generate-color-tokens` call.
 
 `$opacity` replaces the token's own `opacity` rather than multiplying it. Left out, the token's `opacity` carries over to the result, and a token without one keeps the alpha its colors are written with.
 
@@ -214,6 +214,8 @@ $brand-tokens: (
 );
 // → --brand-primary, with the full hex/oklch/light-dark fallback chain
 ```
+
+Either of `oklch` and `hex` can be left out of a mode, and is then derived from the other.
 
 Parameters:
 
