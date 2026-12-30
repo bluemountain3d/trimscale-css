@@ -45,7 +45,8 @@
     "prepack": "pnpm run build",
     "pack:dated": "node ./devScripts/pack.ts",
     "generate": "node ./scripts/generateBridge.ts",
-    "measure": "node ./devScripts/measureOutput.ts"
+    "measure": "node ./devScripts/measureOutput.ts",
+    "check:instancing": "node ./devScripts/checkInstancing.ts"
   },
   "keywords": [
     "scss",

@@ -47,6 +47,10 @@ All notable changes to this project are documented in this file.
   the `> 1` normalization that existed in four copies, plus the sRGB fallback
   conversion moved from `_fn_get-color-token.scss`. It is not forwarded from
   `functions/_index.scss`, so it adds no public API.
+- `pnpm check:instancing` runs the branch of `parseFontBuffer` that instances a
+  variable font at weight 400, which no font in `fixtures/fonts/` reaches. A
+  TTF has to match the original Roboto's metrics, and a WOFF2 has to warn and
+  fall back. Its two fonts are in `devScripts/fixtures/`, outside `files`.
 
 ## [1.0.0-beta.6] - 2026-11-12
 
